@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: redis-cache
+    ports:
+      - "6379:6379"
+    networks:
+      - rag-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+  
+  backend-api:
+    build: ./backend-api
+    container_name: backend-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend-api/.env
+    depends_on:
+      - ai-agent-service
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  ai-agent-service:
+    build: ./ai-agent-service
+    container_name: ai-agent-service
+    ports:
+      - "8001:8001"
+    env_file:
+      - ./ai-agent-service/.env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - TMPDIR=/tmp
+    depends_on:
+      - redis
+    volumes:
+      - ./chroma_db:/app/chroma_db
+      - ./data/240213 Permitted Development Rights.pdf:/app/data/document.pdf:ro
+    command: python main.py
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./frontend/.env
+    depends_on:
+      - backend-api
+    networks:
+      - rag-network
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+
+volumes:
+  redis-data:
+
+networks:
+  rag-network:
+    driver: bridge
